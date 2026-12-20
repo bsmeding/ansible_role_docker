@@ -4,7 +4,7 @@ galaxy_info:
   author: bsmeding
   description: Docker for Linux, Forked from geerlingguy.docker.
   company: "b@rtsmeding IT"
-  license: MIT
+  license: Apache-2.0
   min_ansible_version: '2.10'
   platforms:
     - name: Fedora
