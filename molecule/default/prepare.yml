@@ -47,3 +47,13 @@
       changed_when: true
       failed_when: false
       become: true
+
+    - name: Remove CI image wrappers that hide the real systemctl
+      ansible.builtin.raw: |
+        for cmd in systemctl service; do
+          if [ -L "/usr/local/bin/${cmd}" ] && [ "$(readlink "/usr/local/bin/${cmd}")" = "/usr/local/bin/service-wrapper" ]; then
+            rm -f "/usr/local/bin/${cmd}"
+          fi
+        done
+      changed_when: false
+      become: true

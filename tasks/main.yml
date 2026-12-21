@@ -116,7 +116,7 @@
 
 - name: Reload systemd daemon to recognize new services
   ansible.builtin.command: systemctl daemon-reload
-  changed_when: true
+  changed_when: false
   when:
     - docker_service_manage | bool
     - ansible_facts["service_mgr"] == "systemd"
@@ -138,6 +138,15 @@
     - docker_service_check.rc is defined
     - docker_service_check.rc == 0
     - docker_service_check.stdout is defined
+
+- name: Unmask Docker service
+  ansible.builtin.systemd:
+    name: "{{ docker_service_name | default('docker') }}"
+    masked: false
+  when:
+    - docker_service_manage | bool
+    - ansible_facts["service_mgr"] == "systemd"
+    - docker_service_name is defined
 
 - name: Ensure Docker is started and enabled at boot.
   ansible.builtin.service:

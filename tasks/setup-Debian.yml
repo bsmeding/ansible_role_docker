@@ -1,5 +1,40 @@
 ---
 
+- name: Point Debian 11 apt sources at archive.debian.org
+  when:
+    - ansible_facts['distribution'] == 'Debian'
+    - ansible_facts['distribution_major_version'] | int == 11
+  block:
+    - name: Find Debian apt source files
+      ansible.builtin.find:
+        paths: /etc/apt
+        patterns:
+          - sources.list
+          - '*.list'
+          - '*.sources'
+        file_type: file
+      register: debian_apt_source_files
+
+    - name: Rewrite Debian 11 apt sources to archive.debian.org
+      ansible.builtin.replace:
+        path: "{{ item.path }}"
+        regexp: 'https?://(?:deb|security)\.debian\.org'
+        replace: 'http://archive.debian.org'
+      loop: "{{ debian_apt_source_files.files }}"
+      loop_control:
+        label: "{{ item.path }}"
+
+    - name: Allow expired Release files on archived Debian 11 mirrors
+      ansible.builtin.copy:
+        dest: /etc/apt/apt.conf.d/99debian-archive-valid-until
+        content: |
+          Acquire::Check-Valid-Until "false";
+        mode: "0644"
+
+    - name: Update apt cache after switching Debian 11 to archive mirrors
+      ansible.builtin.apt:
+        update_cache: true
+
 - name: Ensure apt key is not present in trusted.gpg.d
   ansible.builtin.file:
     path: /etc/apt/trusted.gpg.d/docker.asc
@@ -10,11 +45,28 @@
     path: /etc/apt/sources.list.d/download_docker_com_linux_ubuntu.list
     state: absent
 
-- name: Ensure the repo referencing the previous trusted.gpg.d key is not present
+- name: Check current Docker apt source list
+  ansible.builtin.stat:
+    path: "/etc/apt/sources.list.d/{{ docker_apt_filename }}.list"
+  register: docker_apt_source_list
+  when: docker_add_repo | bool
+
+- name: Read current Docker apt source list
+  ansible.builtin.slurp:
+    src: "/etc/apt/sources.list.d/{{ docker_apt_filename }}.list"
+  register: docker_apt_source_list_content
+  when:
+    - docker_add_repo | bool
+    - docker_apt_source_list.stat.exists | default(false)
+
+- name: Remove Docker apt source list that does not use the current signing key
   ansible.builtin.file:
     path: "/etc/apt/sources.list.d/{{ docker_apt_filename }}.list"
     state: absent
-  when: docker_add_repo | bool
+  when:
+    - docker_add_repo | bool
+    - docker_apt_source_list.stat.exists | default(false)
+    - "'/etc/apt/keyrings/docker.asc' not in (docker_apt_source_list_content.content | b64decode)"
 
 - name: Ensure old apt source list is not present in /etc/apt/sources.list.d/docker.list
   ansible.builtin.stat:
